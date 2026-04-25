@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>南京大学课程知识图谱</title>
+<style>
+:root {
+  --bg: #0a0e17; --surface: #1e293b; --border: #334155;
+  --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
+  --blue: #60a5fa; --purple: #a78bfa; --cyan: #22d3ee;
+  --green: #4ade80; --yellow: #fbbf24; --red: #f43f5e;
+  --green-bg: #14532d; --yellow-bg: #78350f;
+  --toolbar-bg: rgba(10,14,23,0.95); --link-color: #1e3a5f;
+}
+:root.light {
+  --bg: #f8fafc; --surface: #ffffff; --border: #e2e8f0;
+  --text: #1e293b; --text2: #475569; --text3: #94a3b8;
+  --blue: #2563eb; --purple: #7c3aed; --cyan: #0891b2;
+  --green: #16a34a; --yellow: #d97706; --red: #dc2626;
+  --green-bg: #dcfce7; --yellow-bg: #fef3c7;
+  --toolbar-bg: rgba(248,250,252,0.95); --link-color: #bfdbfe;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+
+#toolbar {
+  position: relative; z-index: 100; flex-shrink: 0;
+  background: var(--toolbar-bg); backdrop-filter: blur(12px);
+  padding: 10px 20px; display: flex; align-items: center; gap: 12px;
+  border-bottom: 1px solid var(--border); flex-wrap: wrap;
+}
+#toolbar h1 { font-size: 16px; font-weight: 600; color: var(--blue); white-space: nowrap; }
+
+.tb-group { display: flex; align-items: center; gap: 8px; }
+
+#search-box {
+  width: 280px; padding: 6px 12px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 13px; outline: none;
+}
+#search-box:focus { border-color: var(--blue); }
+#search-box::placeholder { color: var(--text3); }
+
+.tb-btn {
+  padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text2); font-size: 12px;
+  cursor: pointer; white-space: nowrap; transition: all 0.15s;
+}
+.tb-btn:hover { border-color: var(--blue); color: var(--text); }
+.tb-btn.active { background: #1e3a5f; border-color: var(--blue); color: var(--blue); }
+
+.tb-toggle { display: flex; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+.tb-toggle .tb-btn { border: none; border-radius: 0; border-right: 1px solid var(--border); }
+.tb-toggle .tb-btn:last-child { border-right: none; }
+
+#filter-nature {
+  padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text2); font-size: 12px; cursor: pointer;
+}
+
+#stats-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); margin-left: auto; }
+#progress-container { width: 140px; height: 6px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+#progress-bar { height: 100%; background: linear-gradient(90deg, #22c55e, var(--blue)); border-radius: 3px; transition: width 0.3s; }
+
+#legend { display: flex; gap: 10px; font-size: 11px; }
+.legend-item { display: flex; align-items: center; gap: 3px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+#main { position: relative; flex: 1; overflow: hidden; }
+
+/* === Tree View === */
+#tree-view { width: 100%; height: 100%; }
+#tree-view svg { cursor: grab; }
+#tree-view svg:active { cursor: grabbing; }
+
+.node circle { stroke-width: 2px; cursor: pointer; transition: all 0.15s; }
+.node circle:hover { filter: brightness(1.3); }
+.node text { font-size: 11px; fill: var(--text2); cursor: pointer; }
+.node text:hover { fill: #fff; }
+
+.node-root circle { fill: #3b82f6; stroke: var(--blue); }
+.node-category circle { fill: #7c3aed; stroke: var(--purple); }
+.node-college circle { fill: #0891b2; stroke: var(--cyan); }
+.node-major circle { fill: #0891b2; stroke: var(--cyan); }
+.node-course_type circle { fill: #4f46e5; stroke: #818cf8; }
+.node-year circle { fill: #0d9488; stroke: #2dd4bf; }
+.node-group circle { fill: #4f46e5; stroke: #818cf8; }
+.node-course circle { fill: var(--border); stroke: var(--text3); }
+.node-course.learned circle { fill: #22c55e; stroke: var(--green); }
+.node-course.learning circle { fill: #f59e0b; stroke: var(--yellow); }
+
+.node.search-hit circle { stroke: var(--red); stroke-width: 3px; filter: drop-shadow(0 0 6px rgba(244,63,94,0.7)); }
+.node.search-hit text { fill: #fda4af; font-weight: bold; }
+.node.kbd-selected circle { stroke: var(--cyan); stroke-width: 3px; filter: drop-shadow(0 0 8px rgba(34,211,238,0.8)); }
+.node.kbd-selected text { fill: var(--cyan); font-weight: bold; }
+
+.link { fill: none; stroke: var(--link-color); stroke-width: 1px; }
+.dep-link { fill: none; stroke: var(--yellow); stroke-width: 1.5px; stroke-dasharray: 5,3; opacity: 0.5; pointer-events: stroke; }
+.dep-link:hover { opacity: 1; stroke-width: 2.5px; }
+
+.node-count { font-size: 10px; fill: var(--yellow); font-weight: bold; }
+
+/* === Force View === */
+#force-view { width: 100%; height: 100%; display: none; }
+#force-view svg { cursor: grab; }
+#force-view svg:active { cursor: grabbing; }
+
+.force-node { cursor: pointer; transition: opacity 0.15s; }
+.force-node text { font-size: 10px; fill: var(--text2); pointer-events: none; }
+.force-link { stroke: #1e3a5f; stroke-width: 0.5; }
+.force-dep { stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 4,3; opacity: 0.5; }
+.force-dep:hover { opacity: 1; stroke-width: 3; }
+
+/* === Tooltip === */
+#tooltip {
+  position: fixed; display: none; z-index: 200;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 18px; max-width: 380px; min-width: 260px; max-height: 80vh; overflow-y: auto;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5); font-size: 13px; cursor: move;
+}
+#tooltip h3 { font-size: 15px; color: var(--blue); margin-bottom: 8px; }
+.info-row { display: flex; justify-content: space-between; padding: 3px 0; }
+.info-label { color: var(--text3); }
+.info-value { color: var(--text); font-weight: 500; }
+.deps-section { margin-top: 8px; max-height: 100px; overflow-y: auto; }
+.deps-title { font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+.dep-tag { display: inline-block; padding: 1px 6px; margin: 2px; background: #0f172a; border-radius: 3px; font-size: 11px; color: var(--yellow); cursor: pointer; }
+.dep-tag:hover { background: var(--yellow-bg); }
+.major-tag { display: inline-block; padding: 1px 5px; margin: 1px; background: #0f172a; border-radius: 3px; font-size: 10px; color: #818cf8; }
+.majors-section { margin-top: 6px; max-height: 80px; overflow-y: auto; }
+.status-btns { margin-top: 10px; display: flex; gap: 6px; }
+.status-btn {
+  flex: 1; padding: 5px 0; border: none; border-radius: 5px;
+  font-size: 11px; cursor: pointer; font-weight: 600; transition: all 0.15s;
+}
+.status-btn:hover { filter: brightness(1.2); }
+.btn-unlearned { background: var(--border); color: var(--text2); }
+.btn-learning { background: var(--yellow-bg); color: var(--yellow); }
+.btn-learned { background: var(--green-bg); color: var(--green); }
+.btn-active { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* Search dropdown */
+#search-dropdown {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 300;
+  background: var(--surface); border: 1px solid var(--border); border-top: none;
+  border-radius: 0 0 8px 8px; max-height: 360px; overflow-y: auto;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4); display: none;
+}
+#search-wrapper { position: relative; }
+.sr-item {
+  padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border);
+  font-size: 13px; transition: background 0.1s;
+}
+.sr-item:hover, .sr-item.sr-active { background: rgba(96,165,250,0.15); }
+.sr-item:last-child { border-bottom: none; }
+.sr-name { color: var(--text); font-weight: 500; }
+.sr-meta { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.sr-badge { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 10px; margin-right: 4px; }
+.sr-badge-nature { background: rgba(96,165,250,0.2); color: var(--blue); }
+.sr-badge-credits { background: rgba(74,222,128,0.2); color: var(--green); }
+
+/* Course list panel */
+#course-list-panel {
+  position: absolute; top: 0; right: 0; z-index: 150; width: 380px; height: 100%;
+  background: var(--surface); border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px rgba(0,0,0,0.3); display: none; flex-direction: column;
+}
+#course-list-panel.visible { display: flex; }
+.cl-header {
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.cl-header h3 { font-size: 14px; color: var(--blue); }
+.cl-close { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 18px; }
+.cl-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.cl-tab {
+  flex: 1; padding: 8px; text-align: center; font-size: 12px; cursor: pointer;
+  color: var(--text3); border-bottom: 2px solid transparent; transition: all 0.15s;
+}
+.cl-tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+.cl-body { flex: 1; overflow-y: auto; padding: 8px; }
+.cl-course {
+  padding: 8px 10px; margin-bottom: 4px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); font-size: 12px; transition: background 0.1s;
+}
+.cl-course:hover { background: rgba(96,165,250,0.1); }
+.cl-course-name { font-weight: 500; color: var(--text); }
+.cl-course-info { color: var(--text3); font-size: 11px; margin-top: 2px; }
+.cl-empty { text-align: center; color: var(--text3); padding: 40px 20px; font-size: 13px; }
+
+/* Major tag clickable */
+.major-tag { cursor: pointer; transition: background 0.15s; }
+.major-tag:hover { background: rgba(129,140,248,0.3); color: #a5b4fc; }
+
+/* Blog editor panel */
+#blog-overlay {
+  position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,0.6);
+  display: none; align-items: center; justify-content: center;
+}
+#blog-overlay.visible { display: flex; }
+#blog-panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  width: 600px; max-width: 90vw; max-height: 85vh; display: flex; flex-direction: column;
+  box-shadow: 0 12px 48px rgba(0,0,0,0.5);
+}
+.blog-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.blog-header h3 { font-size: 15px; color: var(--blue); }
+.blog-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
+.blog-field { margin-bottom: 12px; }
+.blog-field label { display: block; font-size: 12px; color: var(--text3); margin-bottom: 4px; }
+.blog-field input, .blog-field textarea, .blog-field select {
+  width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); font-size: 13px; font-family: inherit;
+}
+.blog-field textarea { min-height: 100px; resize: vertical; }
+.blog-field input:focus, .blog-field textarea:focus { border-color: var(--blue); outline: none; }
+.blog-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
+.blog-btn {
+  padding: 7px 18px; border-radius: 6px; border: none; font-size: 13px;
+  cursor: pointer; font-weight: 500; transition: all 0.15s;
+}
+.blog-btn-save { background: var(--blue); color: #fff; }
+.blog-btn-save:hover { filter: brightness(1.2); }
+.blog-btn-cancel { background: var(--border); color: var(--text2); }
+.blog-btn-cancel:hover { background: var(--text3); }
+.blog-btn-delete { background: var(--red); color: #fff; }
+.blog-btn-delete:hover { filter: brightness(1.2); }
+
+/* Achievement toast */
+#achievement-toast {
+  position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%) translateY(100px);
+  z-index: 600; background: linear-gradient(135deg, #1e3a5f, #0f172a);
+  border: 2px solid var(--yellow); border-radius: 12px; padding: 14px 24px;
+  box-shadow: 0 8px 32px rgba(251,191,36,0.3); opacity: 0; pointer-events: none;
+  transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); text-align: center;
+  min-width: 280px;
+}
+#achievement-toast.show {
+  transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto;
+}
+.ach-icon { font-size: 28px; margin-bottom: 4px; }
+.ach-title { font-size: 14px; color: var(--yellow); font-weight: 700; }
+.ach-desc { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+/* Achievement panel */
+#ach-panel {
+  position: absolute; top: 0; left: 0; z-index: 150; width: 360px; height: 100%;
+  background: var(--surface); border-right: 1px solid var(--border);
+  box-shadow: 4px 0 16px rgba(0,0,0,0.3); display: none; flex-direction: column;
+}
+#ach-panel.visible { display: flex; }
+.ach-list { flex: 1; overflow-y: auto; padding: 12px; }
+.ach-item {
+  padding: 10px 12px; margin-bottom: 6px; border-radius: 8px;
+  border: 1px solid var(--border); display: flex; align-items: center; gap: 10px;
+}
+.ach-item.unlocked { border-color: var(--yellow); background: rgba(251,191,36,0.05); }
+.ach-item.locked { opacity: 0.5; }
+.ach-item-icon { font-size: 24px; flex-shrink: 0; }
+.ach-item-info { flex: 1; }
+.ach-item-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.ach-item-desc { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.ach-item-date { font-size: 10px; color: var(--yellow); margin-top: 2px; }
+.ach-progress { height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; }
+.ach-progress-bar { height: 100%; background: var(--yellow); border-radius: 2px; transition: width 0.3s; }
+
+/* Help */
+#help-btn {
+  position: fixed; bottom: 16px; right: 16px; z-index: 100;
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--blue); font-size: 14px; cursor: pointer;
+}
+#help-panel {
+  display: none; position: fixed; bottom: 56px; right: 16px; z-index: 100;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px; font-size: 12px; line-height: 1.8; max-width: 280px;
+}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>南京大学课程知识图谱</h1>
+  <button class="tb-btn" id="btn-theme" title="切换深色/浅色模式">&#9788;</button>
+  <div class="tb-toggle" id="view-toggle">
+    <button class="tb-btn active" data-view="tree">树状图</button>
+    <button class="tb-btn" data-view="force">依赖图</button>
+  </div>
+  <div id="search-wrapper">
+    <input id="search-box" type="text" placeholder="搜索课程..." autocomplete="off">
+    <div id="search-dropdown"></div>
+  </div>
+  <select id="filter-nature">
+    <option value="all">全部课程</option>
+    <option value="core">通修+平台+核心</option>
+    <option value="通修">仅通修</option>
+    <option value="平台">仅平台</option>
+    <option value="核心">仅核心</option>
+    <option value="选修">仅选修</option>
+  </select>
+  <div class="tb-group">
+    <button class="tb-btn" id="btn-deps" title="显示/隐藏依赖连线">依赖线</button>
+    <button class="tb-btn" id="btn-course-list" title="查看已学/学习中课程">进度列表</button>
+    <button class="tb-btn" id="btn-achievements" title="查看成就">成就</button>
+    <button class="tb-btn" id="btn-export" title="导出学习进度">导出</button>
+    <button class="tb-btn" id="btn-import" title="导入学习进度">导入</button>
+    <input type="file" id="import-file" accept=".json" style="display:none">
+  </div>
+  <div id="stats-bar">
+    <span id="stats-text"></span>
+    <div id="progress-container"><div id="progress-bar"></div></div>
+  </div>
+  <div id="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--border);border:1.5px solid var(--text3)"></div>未学</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>学习中</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>已学</div>
+  </div>
+</div>
+
+<div id="main">
+  <div id="tree-view"></div>
+  <div id="force-view"></div>
+  <div id="course-list-panel">
+    <div class="cl-header"><h3>学习进度列表</h3><button class="cl-close" onclick="toggleCourseList()">&times;</button></div>
+    <div class="cl-tabs">
+      <div class="cl-tab active" data-tab="learned">已学</div>
+      <div class="cl-tab" data-tab="learning">学习中</div>
+    </div>
+    <div class="cl-body"></div>
+  </div>
+  <div id="ach-panel">
+    <div class="cl-header"><h3>成就</h3><button class="cl-close" onclick="toggleAchPanel()">&times;</button></div>
+    <div class="ach-list"></div>
+  </div>
+</div>
+<div id="tooltip"></div>
+<div id="blog-overlay">
+  <div id="blog-panel">
+    <div class="blog-header"><h3 id="blog-title">学习笔记</h3><button class="cl-close" onclick="closeBlog()">&times;</button></div>
+    <div class="blog-body">
+      <div class="blog-field"><label>完成日期</label><input type="date" id="blog-date"></div>
+      <div class="blog-field"><label>学习时长</label><input type="text" id="blog-duration" placeholder="例如：2周、30小时"></div>
+      <div class="blog-field"><label>学习资源（视频/教材等）</label><textarea id="blog-resources" placeholder="记录使用的学习资源..."></textarea></div>
+      <div class="blog-field"><label>学习经验</label><textarea id="blog-experience" placeholder="学这门课的经验和建议..."></textarea></div>
+      <div class="blog-field"><label>课程总结与感想</label><textarea id="blog-summary" placeholder="对课程内容的总结和个人感想..."></textarea></div>
+    </div>
+    <div class="blog-footer">
+      <button class="blog-btn blog-btn-delete" id="blog-delete" onclick="deleteBlog()">删除</button>
+      <button class="blog-btn blog-btn-cancel" onclick="closeBlog()">取消</button>
+      <button class="blog-btn blog-btn-save" onclick="saveBlog()">保存</button>
+    </div>
+  </div>
+</div>
+<div id="achievement-toast"><div class="ach-icon"></div><div class="ach-title"></div><div class="ach-desc"></div></div>
+<button id="help-btn" onclick="toggleHelp()">?</button>
+<div id="help-panel">
+  <b>操作说明</b><br>
+  <b>树状图：</b>点击节点展开/收起；点击课程查看详情<br>
+  <b>搜索：</b>输入课程名，下拉列表选择，自动展开并定位<br>
+  <b>课程卡片：</b>专业标签/前置后续课程均可点击跳转<br>
+  <b>进度列表：</b>查看所有已学/学习中课程<br>
+  <b>依赖线：</b>点击工具栏"依赖线"按钮启用/禁用<br>
+  <b>键盘：</b>WASD/方向键平移；选中节点后导航树<br>
+  <b>通用：</b>滚轮缩放，拖拽平移<br>
+  导出/导入保存学习进度
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+const STORAGE_KEY = 'nju_course_progress';
+let DATA, GRAPH, progress = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+let currentView = 'tree';
+let treeState = {}, forceState = {};
+let allCourseNodes = [], courseIdMap = {}, graphNameMap = {};
+let showDeps = false;
+
+// Theme
+(function(){
+  const saved = localStorage.getItem('nju_theme');
+  if (saved === 'light') document.documentElement.classList.add('light');
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('btn-theme').textContent = saved === 'light' ? '\u263E' : '\u2604';
+  });
+})();
+document.getElementById('btn-theme').addEventListener('click', () => {
+  document.documentElement.classList.toggle('light');
+  const isLight = document.documentElement.classList.contains('light');
+  localStorage.setItem('nju_theme', isLight ? 'light' : 'dark');
+  document.getElementById('btn-theme').textContent = isLight ? '\u263E' : '\u2604';
+});
+
+function getStatus(id) { return progress[id] || 'unlearned'; }
+function getStatusByName(name) { return progress['name:'+name] || 'unlearned'; }
+function setStatus(id, s) {
+  if (s === 'unlearned') delete progress[id];
+  else progress[id] = s;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  updateStats();
+}
+
+function updateStats() {
+  const courses = DATA ? DATA.courses : [];
+  const total = courses.length;
+  const learned = courses.filter(c => getStatus(c['课程号']) === 'learned').length;
+  const learning = courses.filter(c => getStatus(c['课程号']) === 'learning').length;
+  document.getElementById('stats-text').textContent = `已学${learned} 学习中${learning} 共${total}`;
+  document.getElementById('progress-bar').style.width = total ? (learned/total*100)+'%' : '0%';
+}
+
+// === LOAD ===
+Promise.all([
+  fetch('course_tree.json').then(r=>r.json()),
+  fetch('course_graph.json').then(r=>r.json())
+]).then(([treeData, graphData]) => {
+  DATA = treeData;
+  GRAPH = graphData;
+  treeData.courses.forEach(c => { courseIdMap[c['课程号']] = c; });
+  graphData.nodes.forEach(n => { graphNameMap[n['课程名']] = n; });
+  function indexTree(node) {
+    if (node._type === 'course' && node['课程号']) {
+      courseIdMap[node['课程号']] = {...courseIdMap[node['课程号']], ...node};
+    }
+    (node.children||[]).forEach(indexTree);
+  }
+  indexTree(treeData.tree);
+  initTree(treeData);
+  forceState.graphData = graphData;
+  updateStats();
+});
+
+// === VIEW TOGGLE ===
+document.querySelectorAll('#view-toggle .tb-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#view-toggle .tb-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    currentView = btn.dataset.view;
+    document.getElementById('tree-view').style.display = currentView==='tree'?'block':'none';
+    document.getElementById('force-view').style.display = currentView==='force'?'block':'none';
+    if (currentView === 'force') {
+      if (!forceState.initialized && forceState.graphData) {
+        setTimeout(() => { initForce(forceState.graphData); forceState.initialized = true; }, 50);
+      } else if (forceState.sim) {
+        forceState.sim.alpha(0.3).restart();
+      }
+    }
+  });
+});
+
+// === EXPORT / IMPORT ===
+document.getElementById('btn-deps').addEventListener('click', () => {
+  showDeps = !showDeps;
+  document.getElementById('btn-deps').classList.toggle('active', showDeps);
+  if (treeState.update) treeState.update(treeState.root);
+});
+document.getElementById('btn-export').addEventListener('click', () => {
+  const exportData = { progress, blogs, achievements };
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `nju_progress_${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-file').click());
+document.getElementById('import-file').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const imported = JSON.parse(ev.target.result);
+      let merged = 0;
+      const progData = imported.progress || imported;
+      Object.entries(progData).forEach(([k,v]) => {
+        if (typeof v === 'string' && ['learned','learning'].includes(v)) {
+          progress[k] = v; merged++;
+        }
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      if (imported.blogs) {
+        Object.assign(blogs, imported.blogs);
+        localStorage.setItem(BLOG_KEY, JSON.stringify(blogs));
+      }
+      if (imported.achievements) {
+        Object.assign(achievements, imported.achievements);
+        localStorage.setItem(ACH_KEY, JSON.stringify(achievements));
+      }
+      updateStats();
+      if (currentView === 'tree' && treeState.update) treeState.update(treeState.root);
+      if (currentView === 'force') updateForceColors();
+      alert(`导入成功，合并了 ${merged} 条进度记录`);
+    } catch(err) { alert('导入失败: ' + err.message); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+// === TOOLTIP ===
+function showTooltip(event, course) {
+  const tip = document.getElementById('tooltip');
+  const status = getStatus(course['课程号']);
+  const deps = DATA.dependencies;
+  const prereqIds = course['前置课程'] || deps[course['课程号']] || [];
+  const prereqNames = prereqIds.map(id => courseIdMap[id]?courseIdMap[id]['课程名']:id);
+  const depOnMe = [];
+  Object.entries(deps).forEach(([cid, ps]) => {
+    if (ps.includes(course['课程号']) && courseIdMap[cid]) depOnMe.push(courseIdMap[cid]['课程名']);
+  });
+  const majors = course['所属专业'] || [];
+
+  tip.innerHTML = `
+    <h3>${course['课程名']}</h3>
+    <div class="info-row"><span class="info-label">课程号</span><span class="info-value">${course['课程号']}</span></div>
+    <div class="info-row"><span class="info-label">学分</span><span class="info-value">${course['学分']}</span></div>
+    <div class="info-row"><span class="info-label">总学时</span><span class="info-value">${course['总学时']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">性质</span><span class="info-value">${course['课程性质']}</span></div>
+    <div class="info-row"><span class="info-label">类别</span><span class="info-value">${course['课程类别']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">课组</span><span class="info-value">${course['课组名']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">学期</span><span class="info-value">${course['修读学期']||'-'}</span></div>
+    ${course['课程标签']?`<div class="info-row"><span class="info-label">标签</span><span class="info-value">${course['课程标签']}</span></div>`:''}
+    ${prereqNames.length?`<div class="deps-section"><div class="deps-title">前置课程 (${prereqNames.length})</div>${prereqNames.map(n=>`<span class="dep-tag" onclick="jumpToCourse('${n.replace(/'/g,"\\'")}')">← ${n}</span>`).join('')}</div>`:''}
+    ${depOnMe.length?`<div class="deps-section"><div class="deps-title">后续课程 (${depOnMe.length})</div>${depOnMe.map(n=>`<span class="dep-tag" onclick="jumpToCourse('${n.replace(/'/g,"\\'")}')">→ ${n}</span>`).join('')}</div>`:''}
+    ${majors.length?`<div class="majors-section"><div class="deps-title">出现在 ${majors.length} 个专业</div>${majors.map(m=>`<span class="major-tag" onclick="navigateToMajor('${m.replace(/'/g,"\\'")}')">${m}</span>`).join('')}</div>`:''}
+    <div class="status-btns">
+      <button class="status-btn btn-unlearned ${status==='unlearned'?'btn-active':''}" onclick="markCourse('${course['课程号']}','unlearned',event)">未学</button>
+      <button class="status-btn btn-learning ${status==='learning'?'btn-active':''}" onclick="markCourse('${course['课程号']}','learning',event)">学习中</button>
+      <button class="status-btn btn-learned ${status==='learned'?'btn-active':''}" onclick="markCourse('${course['课程号']}','learned',event)">已学</button>
+    </div>
+    ${blogs[course['课程名']]?`<div style="margin-top:6px"><button class="status-btn btn-learning" style="width:100%" onclick="openBlog('${course['课程名'].replace(/'/g,"\\'")}')">查看/编辑笔记</button></div>`:''}`;
+
+  tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  let left = event.clientX+12, top = event.clientY-10;
+  if (left+r.width > innerWidth) left = event.clientX-r.width-12;
+  if (top+r.height > innerHeight) top = innerHeight-r.height-8;
+  if (top < 56) top = 56;
+  tip.style.left = left+'px'; tip.style.top = top+'px';
+}
+
+function markCourse(id, status, event) {
+  if (event) event.stopPropagation();
+  setStatus(id, status);
+  const btns = document.querySelectorAll('#tooltip .status-btn');
+  btns.forEach(b=>b.classList.remove('btn-active'));
+  if (status==='unlearned') btns[0].classList.add('btn-active');
+  else if (status==='learning') btns[1].classList.add('btn-active');
+  else btns[2].classList.add('btn-active');
+  if (treeState.update) treeState.update(treeState.root);
+  updateForceColors();
+  if (document.getElementById('course-list-panel').classList.contains('visible')) renderCourseList();
+  if (status === 'learned') {
+    const course = courseIdMap[id];
+    if (course) openBlog(course['课程名']);
+    checkAchievements();
+  }
+}
+
+function toggleHelp() {
+  const p = document.getElementById('help-panel');
+  p.style.display = p.style.display==='block'?'none':'block';
+}
+
+// Close tooltip on click outside + deselect node on background click
+document.addEventListener('click', e => {
+  const tip = document.getElementById('tooltip');
+  if (tip.contains(e.target)) return;
+  let el = e.target;
+  let clickedNode = false;
+  while (el && el !== document) {
+    if (el.classList && (el.classList.contains('node') || el.classList.contains('force-node'))) { clickedNode = true; break; }
+    el = el.parentElement;
+  }
+  if (!clickedNode && selectedNode) selectNode(null);
+  if (tip.style.display === 'block' && !clickedNode) tip.style.display = 'none';
+});
+
+// Tooltip drag
+(function(){
+  const tip = document.getElementById('tooltip');
+  let dragging = false, ox, oy;
+  tip.addEventListener('mousedown', e => {
+    if (e.target.closest('.status-btn, .dep-tag, .major-tag, a, button')) return;
+    dragging = true; ox = e.clientX - tip.offsetLeft; oy = e.clientY - tip.offsetTop;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    tip.style.left = (e.clientX - ox) + 'px'; tip.style.top = (e.clientY - oy) + 'px';
+  });
+  document.addEventListener('mouseup', () => { dragging = false; });
+})();
+
+// WASD keyboard navigation
+let selectedNode = null;
+const panState = { vx: 0, vy: 0, keys: new Set(), rafId: null, friction: 0.92, speed: 15 };
+
+function selectNode(d) {
+  selectedNode = d;
+  if (!treeState.g) return;
+  treeState.g.selectAll('g.node').classed('kbd-selected', false);
+  if (d) {
+    treeState.g.selectAll('g.node').each(function(nd) {
+      if (nd === d) d3.select(this).classed('kbd-selected', true);
+    });
+    centerOnNode(d);
+  }
+}
+
+function centerOnNode(d) {
+  if (!treeState.svg || d.y == null) return;
+  const svg = treeState.svg;
+  const W = svg.node().clientWidth, H = svg.node().clientHeight;
+  const cur = d3.zoomTransform(svg.node());
+  svg.transition().duration(300).call(treeState.zoom.transform,
+    d3.zoomIdentity.translate(W / 2 - d.y * cur.k, H / 2 - d.x * cur.k).scale(cur.k));
+}
+
+function getSiblings(d) {
+  if (!d.parent) return [];
+  return d.parent.children || [];
+}
+
+function startPanLoop() {
+  if (panState.rafId) return;
+  function tick() {
+    if (panState.keys.size > 0) {
+      panState.vx = 0; panState.vy = 0;
+      if (panState.keys.has('w')) panState.vy = panState.speed;
+      if (panState.keys.has('s')) panState.vy = -panState.speed;
+      if (panState.keys.has('a')) panState.vx = panState.speed;
+      if (panState.keys.has('d')) panState.vx = -panState.speed;
+    } else {
+      panState.vx *= panState.friction;
+      panState.vy *= panState.friction;
+    }
+    if (Math.abs(panState.vx) < 0.3 && Math.abs(panState.vy) < 0.3 && panState.keys.size === 0) {
+      panState.vx = 0; panState.vy = 0; panState.rafId = null; return;
+    }
+    const svg = treeState.svg;
+    if (svg) {
+      const cur = d3.zoomTransform(svg.node());
+      svg.call(treeState.zoom.transform, cur.translate(panState.vx / cur.k, panState.vy / cur.k));
+    }
+    panState.rafId = requestAnimationFrame(tick);
+  }
+  panState.rafId = requestAnimationFrame(tick);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (currentView !== 'tree' || !treeState.svg) return;
+  const arrowMap = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' };
+  const key = arrowMap[e.key] || e.key.toLowerCase();
+
+  // ESC: close tooltip, deselect, collapse
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    document.getElementById('tooltip').style.display = 'none';
+    if (selectedNode) {
+      const d = selectedNode;
+      if (d.children && d.data._type !== 'root') {
+        treeState.toggle(d);
+        treeState.update(d);
+      }
+      selectNode(d.parent || null);
+    }
+    return;
+  }
+
+  // Enter: open tooltip on course
+  if (e.key === 'Enter' && selectedNode) {
+    e.preventDefault();
+    if (selectedNode.data._type === 'course') {
+      const nd = treeState.g.selectAll('g.node').filter(d => d === selectedNode).node();
+      if (nd) {
+        const box = nd.getBoundingClientRect();
+        showTooltip({ clientX: box.right + 8, clientY: box.top }, selectedNode.data);
+      }
+    } else {
+      treeState.toggle(selectedNode);
+      treeState.update(selectedNode);
+      selectNode(selectedNode);
+    }
+    return;
+  }
+
+  if (!['w', 'a', 's', 'd'].includes(key)) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  // If no node selected: pan mode
+  if (!selectedNode) {
+    panState.keys.add(key);
+    startPanLoop();
+    return;
+  }
+
+  // Node selected: tree navigation
+  const d = selectedNode;
+  const siblings = getSiblings(d);
+  const idx = siblings.indexOf(d);
+
+  if (key === 'w') {
+    if (idx > 0) selectNode(siblings[idx - 1]);
+  } else if (key === 's') {
+    if (idx < siblings.length - 1) selectNode(siblings[idx + 1]);
+  } else if (key === 'a') {
+    if (d.parent && d.parent.data._type !== 'root') selectNode(d.parent);
+  } else if (key === 'd') {
+    if (d.data._type === 'course') {
+      const nd = treeState.g.selectAll('g.node').filter(dd => dd === d).node();
+      if (nd) {
+        const box = nd.getBoundingClientRect();
+        showTooltip({ clientX: box.right + 8, clientY: box.top }, d.data);
+      }
+    } else {
+      if (d._children) { treeState.toggle(d); treeState.update(d); }
+      if (d.children && d.children.length > 0) selectNode(d.children[0]);
+    }
+  }
+});
+
+document.addEventListener('keyup', e => {
+  const arrowMap = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' };
+  const key = arrowMap[e.key] || e.key.toLowerCase();
+  panState.keys.delete(key);
+});
+
+// Click on a node also sets it as selected
+
+// ==================== TREE VIEW ====================
+function initTree(data) {
+  const container = document.getElementById('tree-view');
+  const W = container.clientWidth, H = container.clientHeight;
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g');
+  const zoom = d3.zoom().scaleExtent([0.05,5]).on('zoom', e=>g.attr('transform',e.transform));
+  svg.call(zoom);
+
+  const root = d3.hierarchy(data.tree, d=>d.children);
+  root.x0 = H/2; root.y0 = 80;
+  root.children.forEach(c => { if(c.children) c.children.forEach(collapse); });
+
+  const treemap = d3.tree().nodeSize([32, 240]);
+  let i = 0;
+  const dur = 350;
+  const linkG = g.append('g'), nodeG = g.append('g'), depG = g.append('g');
+
+  function collapse(d) { if(d.children){d._children=d.children;d.children=null;d._children.forEach(collapse);} }
+
+  function update(source) {
+    treemap(root);
+    const nodes = root.descendants(), links = root.links();
+    nodes.forEach(d => { d.y = d.depth * 240; });
+
+    // Nodes
+    const nd = nodeG.selectAll('g.node').data(nodes, d=>d.id||(d.id=++i));
+    const enter = nd.enter().append('g')
+      .attr('class', d=>'node node-'+(d.data._type||'default'))
+      .attr('transform', `translate(${source.y0},${source.x0})`)
+      .on('click', (e,d) => {
+        selectNode(d);
+        if(d.data._type==='course') showTooltip(e, d.data);
+        else { toggle(d); update(d); }
+      });
+
+    enter.append('circle')
+      .attr('r', d=>({root:10,category:8,college:7,major:6,year:5,course:4}[d.data._type]||5));
+
+    enter.append('text').attr('dy','.35em')
+      .attr('x', d=>(d.children||d._children)?-10:8)
+      .attr('text-anchor', d=>(d.children||d._children)?'end':'start')
+      .text(d => {
+        let n = d.data.name||d.data['课程名'];
+        if(d.data._type==='course') n+=` (${d.data['学分']}分)`;
+        return n.length>26?n.slice(0,24)+'…':n;
+      }).append('title').text(d=>d.data.name||d.data['课程名']);
+
+    // Child count badge for collapsed nodes
+    enter.append('text').attr('class','node-count').attr('dy','.35em').attr('dx','14').attr('text-anchor','start');
+
+    const merged = enter.merge(nd);
+    merged.transition().duration(dur).attr('transform', d=>`translate(${d.y},${d.x})`);
+    merged.each(function(d) {
+      if(d.data._type==='course') {
+        const s = getStatus(d.data['课程号']);
+        d3.select(this).classed('learned',s==='learned').classed('learning',s==='learning');
+      }
+      d3.select(this).classed('kbd-selected', d === selectedNode);
+    });
+    merged.select('text.node-count').text(d => {
+      if(d._children || d.children) {
+        const total = countLeaves(d);
+        const learned = countLearnedLeaves(d);
+        if(total > 0) return `${learned}/${total}`;
+      }
+      return '';
+    });
+    merged.select('text:not(.node-count)')
+      .attr('x', d=>(d.children||d._children)?-10:8)
+      .attr('text-anchor', d=>(d.children||d._children)?'end':'start');
+
+    nd.exit().transition().duration(dur).attr('transform',`translate(${source.y},${source.x})`).remove()
+      .select('circle').attr('r',1e-6);
+
+    // Links
+    const lk = linkG.selectAll('path.link').data(links, d=>d.target.id);
+    lk.enter().insert('path','g').attr('class','link')
+      .attr('d', ()=>{ const o={x:source.x0,y:source.y0}; return diag(o,o); })
+      .merge(lk).transition().duration(dur).attr('d', d=>diag(d.source,d.target));
+    lk.exit().transition().duration(dur).attr('d',()=>{const o={x:source.x,y:source.y};return diag(o,o);}).remove();
+
+    // Dep links (only between visible course nodes, when enabled)
+    depG.selectAll('*').remove();
+    if (showDeps) {
+      const vis = {};
+      nodes.forEach(n=>{ if(n.data._type==='course') vis[n.data['课程号']]=n; });
+      Object.entries(data.dependencies).forEach(([cid,pids])=>{
+        const t = vis[cid]; if(!t) return;
+        pids.forEach(pid=>{
+          const s = vis[pid]; if(!s) return;
+          depG.append('path').attr('class','dep-link')
+            .attr('d', diag(s,t))
+            .append('title').text(`${s.data['课程名']} → ${t.data['课程名']}`);
+        });
+      });
+    }
+
+    nodes.forEach(d=>{d.x0=d.x;d.y0=d.y;});
+    allCourseNodes = nodes.filter(n=>n.data._type==='course');
+
+    if(source===root && !treeState.centered) {
+      treeState.centered = true;
+      const b = g.node().getBBox();
+      const sc = Math.min(W/(b.width+100), H/(b.height+100), 0.9);
+      svg.transition().duration(500).call(zoom.transform,
+        d3.zoomIdentity.translate(W/2-(b.x+b.width/2)*sc, H/2-(b.y+b.height/2)*sc).scale(sc));
+    }
+  }
+
+  function diag(s,d) { return `M${s.y},${s.x}C${(s.y+d.y)/2},${s.x} ${(s.y+d.y)/2},${d.x} ${d.y},${d.x}`; }
+  function toggle(d) { if(d.children){d._children=d.children;d.children=null;}else{d.children=d._children;d._children=null;} }
+  function countLeaves(d) {
+    if(d.data._type==='course') return 1;
+    return (d._children||d.children||[]).reduce((s,c)=>s+countLeaves(c),0);
+  }
+  function countLearnedLeaves(d) {
+    if(d.data._type==='course') return getStatus(d.data['课程号'])==='learned'?1:0;
+    return (d._children||d.children||[]).reduce((s,c)=>s+countLearnedLeaves(c),0);
+  }
+
+  treeState = {root, update, svg, zoom, g, toggle, nodeG, W, H, dur};
+  update(root);
+
+  // Search with dropdown
+  const searchBox = document.getElementById('search-box');
+  const dropdown = document.getElementById('search-dropdown');
+  let sTimeout, searchResults = [];
+  let srIdx = -1;
+
+  function buildSearchResults(q) {
+    searchResults = [];
+    if (!q) return;
+    const allNodes = [];
+    root.each(d => { if (d.data._type === 'course') allNodes.push(d); });
+    const seen = new Set();
+    allNodes.forEach(d => {
+      const name = d.data['课程名'] || '';
+      if (name.toLowerCase().includes(q) && !seen.has(name)) {
+        seen.add(name);
+        searchResults.push(d);
+      }
+    });
+    if (DATA && DATA.courses) {
+      DATA.courses.forEach(c => {
+        const name = c['课程名'] || '';
+        if (name.toLowerCase().includes(q) && !seen.has(name)) {
+          seen.add(name);
+          searchResults.push({ data: c, _searchOnly: true });
+        }
+      });
+    }
+    searchResults = searchResults.slice(0, 50);
+  }
+
+  function renderDropdown() {
+    if (!searchResults.length) { dropdown.style.display = 'none'; return; }
+    dropdown.style.display = 'block';
+    dropdown.innerHTML = searchResults.map((r, i) => {
+      const d = r._searchOnly ? r.data : r.data;
+      const name = d['课程名'] || d.name || '';
+      const nature = d['课程性质'] || '';
+      const credits = d['学分'] || '';
+      const majors = (d['所属专业'] || []).slice(0, 3).join('、');
+      return `<div class="sr-item${i===srIdx?' sr-active':''}" data-idx="${i}">
+        <div class="sr-name">${name}</div>
+        <div class="sr-meta">
+          ${nature ? `<span class="sr-badge sr-badge-nature">${nature}</span>` : ''}
+          ${credits ? `<span class="sr-badge sr-badge-credits">${credits}学分</span>` : ''}
+          ${majors || ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function activateSearchResult(idx) {
+    const r = searchResults[idx];
+    if (!r) return;
+    dropdown.style.display = 'none';
+    searchBox.blur();
+    const courseData = r._searchOnly ? r.data : r.data;
+    if (!r._searchOnly) {
+      navigateToNode(r);
+      const nd = nodeG.selectAll('g.node').filter(dd => dd === r).node();
+      if (nd) {
+        const box = nd.getBoundingClientRect();
+        showTooltip({ clientX: box.right + 8, clientY: box.top }, courseData);
+      }
+    } else {
+      const found = findCourseInTree(root, courseData['课程名']);
+      if (found) {
+        navigateToNode(found);
+        const nd = nodeG.selectAll('g.node').filter(dd => dd === found).node();
+        if (nd) {
+          const box = nd.getBoundingClientRect();
+          showTooltip({ clientX: box.right + 8, clientY: box.top }, found.data);
+        }
+      } else {
+        showTooltip({ clientX: innerWidth / 2, clientY: innerHeight / 2 }, courseData);
+      }
+    }
+  }
+
+  function navigateToNode(d) {
+    d.ancestors().reverse().forEach(a => {
+      if (a._children) { a.children = a._children; a._children = null; }
+    });
+    update(root);
+    setTimeout(() => {
+      selectNode(d);
+      nodeG.selectAll('g.node').each(function(nd) {
+        if ((nd.data['课程名']||nd.data.name||'') === (d.data['课程名']||d.data.name||''))
+          d3.select(this).classed('search-hit', true);
+      });
+    }, dur + 30);
+  }
+
+  searchBox.addEventListener('input', () => {
+    clearTimeout(sTimeout);
+    sTimeout = setTimeout(() => {
+      const q = searchBox.value.trim().toLowerCase();
+      nodeG.selectAll('g.node').classed('search-hit', false);
+      srIdx = -1;
+      buildSearchResults(q);
+      renderDropdown();
+    }, 200);
+  });
+
+  searchBox.addEventListener('keydown', e => {
+    if (!searchResults.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); srIdx = Math.min(srIdx + 1, searchResults.length - 1); renderDropdown(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); srIdx = Math.max(srIdx - 1, 0); renderDropdown(); }
+    else if (e.key === 'Enter' && srIdx >= 0) { e.preventDefault(); activateSearchResult(srIdx); }
+    else if (e.key === 'Escape') { dropdown.style.display = 'none'; }
+  });
+
+  dropdown.addEventListener('click', e => {
+    const item = e.target.closest('.sr-item');
+    if (item) activateSearchResult(parseInt(item.dataset.idx));
+  });
+
+  searchBox.addEventListener('focus', () => {
+    if (searchResults.length) dropdown.style.display = 'block';
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#search-wrapper')) dropdown.style.display = 'none';
+  }, true);
+}
+
+function findCourseInTree(root, name) {
+  let found = null;
+  root.each(d => { if (!found && d.data._type === 'course' && d.data['课程名'] === name) found = d; });
+  return found;
+}
+
+function navigateToMajor(majorName) {
+  if (!treeState.root) return;
+  let target = null;
+  treeState.root.each(d => {
+    if (!target && d.data._type === 'major' && (d.data.name || '').includes(majorName)) target = d;
+  });
+  if (!target) {
+    treeState.root.each(d => {
+      if (!target && (d.data.name || '') === majorName) target = d;
+    });
+  }
+  if (!target) return;
+  target.ancestors().reverse().forEach(a => {
+    if (a._children) { a.children = a._children; a._children = null; }
+  });
+  treeState.update(treeState.root);
+  setTimeout(() => {
+    selectNode(target);
+    if (currentView !== 'tree') {
+      document.querySelector('#view-toggle .tb-btn[data-view="tree"]').click();
+    }
+  }, treeState.dur + 30);
+}
+
+function jumpToCourse(name) {
+  if (!treeState.root) return;
+  document.getElementById('tooltip').style.display = 'none';
+  const found = findCourseInTree(treeState.root, name);
+  if (found) {
+    if (currentView !== 'tree') document.querySelector('#view-toggle .tb-btn[data-view="tree"]').click();
+    found.ancestors().reverse().forEach(a => {
+      if (a._children) { a.children = a._children; a._children = null; }
+    });
+    treeState.update(treeState.root);
+    setTimeout(() => {
+      selectNode(found);
+      const nd = treeState.nodeG.selectAll('g.node').filter(dd => dd === found).node();
+      if (nd) {
+        const box = nd.getBoundingClientRect();
+        showTooltip({ clientX: box.right + 8, clientY: box.top }, found.data);
+      }
+    }, treeState.dur + 30);
+  }
+}
+
+// Course list panel
+function toggleCourseList() {
+  const panel = document.getElementById('course-list-panel');
+  panel.classList.toggle('visible');
+  if (panel.classList.contains('visible')) renderCourseList();
+}
+
+function renderCourseList() {
+  const body = document.querySelector('#course-list-panel .cl-body');
+  const activeTab = document.querySelector('#course-list-panel .cl-tab.active').dataset.tab;
+  if (!DATA) { body.innerHTML = '<div class="cl-empty">数据加载中...</div>'; return; }
+
+  const courses = DATA.courses.filter(c => getStatus(c['课程号']) === activeTab);
+  if (!courses.length) {
+    body.innerHTML = `<div class="cl-empty">暂无${activeTab === 'learned' ? '已学' : '学习中'}课程</div>`;
+    return;
+  }
+
+  body.innerHTML = courses.map((c, i) => `
+    <div class="cl-course" data-id="${c['课程号']}" data-name="${(c['课程名']||'').replace(/"/g,'&quot;')}">
+      <div class="cl-course-name">${i + 1}. ${c['课程名']}</div>
+      <div class="cl-course-info">${c['学分']}学分 | ${c['课程性质']} | ${c['课组名'] || ''}</div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('btn-course-list').addEventListener('click', toggleCourseList);
+
+document.querySelector('#course-list-panel .cl-tabs').addEventListener('click', e => {
+  const tab = e.target.closest('.cl-tab');
+  if (!tab) return;
+  document.querySelectorAll('#course-list-panel .cl-tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  renderCourseList();
+});
+
+document.querySelector('#course-list-panel .cl-body').addEventListener('click', e => {
+  const item = e.target.closest('.cl-course');
+  if (!item) return;
+  const id = item.dataset.id;
+  const course = courseIdMap[id];
+  if (course) {
+    const rect = item.getBoundingClientRect();
+    showTooltip({ clientX: rect.left - 400, clientY: rect.top }, course);
+    if (currentView === 'tree' && treeState.root) {
+      const found = findCourseInTree(treeState.root, course['课程名']);
+      if (found) {
+        found.ancestors().reverse().forEach(a => {
+          if (a._children) { a.children = a._children; a._children = null; }
+        });
+        treeState.update(treeState.root);
+        setTimeout(() => selectNode(found), treeState.dur + 30);
+      }
+    }
+  }
+});
+
+// ==================== BLOG SYSTEM ====================
+const BLOG_KEY = 'nju_course_blogs';
+let blogs = JSON.parse(localStorage.getItem(BLOG_KEY) || '{}');
+let currentBlogCourse = null;
+
+function openBlog(courseName) {
+  currentBlogCourse = courseName;
+  const blog = blogs[courseName] || {};
+  document.getElementById('blog-title').textContent = `学习笔记 - ${courseName}`;
+  document.getElementById('blog-date').value = blog.date || new Date().toISOString().slice(0, 10);
+  document.getElementById('blog-duration').value = blog.duration || '';
+  document.getElementById('blog-resources').value = blog.resources || '';
+  document.getElementById('blog-experience').value = blog.experience || '';
+  document.getElementById('blog-summary').value = blog.summary || '';
+  document.getElementById('blog-delete').style.display = blogs[courseName] ? 'inline-block' : 'none';
+  document.getElementById('blog-overlay').classList.add('visible');
+}
+
+function closeBlog() {
+  document.getElementById('blog-overlay').classList.remove('visible');
+  currentBlogCourse = null;
+}
+
+function saveBlog() {
+  if (!currentBlogCourse) return;
+  const blog = {
+    date: document.getElementById('blog-date').value,
+    duration: document.getElementById('blog-duration').value,
+    resources: document.getElementById('blog-resources').value,
+    experience: document.getElementById('blog-experience').value,
+    summary: document.getElementById('blog-summary').value,
+    updatedAt: new Date().toISOString()
+  };
+  if (Object.values(blog).some(v => v && v !== blog.updatedAt)) {
+    blogs[currentBlogCourse] = blog;
+  } else {
+    delete blogs[currentBlogCourse];
+  }
+  localStorage.setItem(BLOG_KEY, JSON.stringify(blogs));
+  closeBlog();
+}
+
+function deleteBlog() {
+  if (!currentBlogCourse) return;
+  delete blogs[currentBlogCourse];
+  localStorage.setItem(BLOG_KEY, JSON.stringify(blogs));
+  closeBlog();
+}
+
+// ==================== ACHIEVEMENT SYSTEM ====================
+const ACH_KEY = 'nju_achievements';
+let achievements = JSON.parse(localStorage.getItem(ACH_KEY) || '{}');
+
+const ACHIEVEMENT_DEFS = [
+  { id: 'first_learn', icon: '🌱', name: '初学者', desc: '完成第一门课程', check: n => n >= 1 },
+  { id: 'learn_5', icon: '📚', name: '小试牛刀', desc: '完成5门课程', check: n => n >= 5 },
+  { id: 'learn_10', icon: '🎯', name: '渐入佳境', desc: '完成10门课程', check: n => n >= 10 },
+  { id: 'learn_25', icon: '⭐', name: '学有所成', desc: '完成25门课程', check: n => n >= 25 },
+  { id: 'learn_50', icon: '🏅', name: '半百之功', desc: '完成50门课程', check: n => n >= 50 },
+  { id: 'learn_100', icon: '🏆', name: '百课达人', desc: '完成100门课程', check: n => n >= 100 },
+  { id: 'learn_200', icon: '👑', name: '学海无涯', desc: '完成200门课程', check: n => n >= 200 },
+  { id: 'learn_500', icon: '🌟', name: '通识大师', desc: '完成500门课程', check: n => n >= 500 },
+  { id: 'learn_all', icon: '💎', name: '万课归一', desc: '完成所有课程', check: (n, t) => n >= t && t > 0 },
+];
+
+const CATEGORY_ACHS = [
+  { prefix: 'cat_人文', icon: '📖', name: '人文通达', desc: '完成人文学科所有课程' },
+  { prefix: 'cat_社会', icon: '🏛️', name: '社科精通', desc: '完成社会科学所有课程' },
+  { prefix: 'cat_理学', icon: '🔬', name: '理学贯通', desc: '完成理学所有课程' },
+  { prefix: 'cat_工学', icon: '⚙️', name: '工信全能', desc: '完成工学与信息所有课程' },
+  { prefix: 'cat_医学', icon: '🩺', name: '医学博览', desc: '完成医学所有课程' },
+];
+
+function countLearnedCourses() {
+  if (!DATA) return { total: 0, learned: 0 };
+  const total = DATA.courses.length;
+  const learned = DATA.courses.filter(c => getStatus(c['课程号']) === 'learned').length;
+  return { total, learned };
+}
+
+function checkAchievements() {
+  const { total, learned } = countLearnedCourses();
+  let newAch = null;
+
+  ACHIEVEMENT_DEFS.forEach(def => {
+    if (!achievements[def.id] && def.check(learned, total)) {
+      achievements[def.id] = { unlockedAt: new Date().toISOString() };
+      newAch = def;
+    }
+  });
+
+  localStorage.setItem(ACH_KEY, JSON.stringify(achievements));
+  if (newAch) showAchievementToast(newAch);
+  return newAch;
+}
+
+function showAchievementToast(ach) {
+  const toast = document.getElementById('achievement-toast');
+  toast.querySelector('.ach-icon').textContent = ach.icon;
+  toast.querySelector('.ach-title').textContent = `成就解锁：${ach.name}`;
+  toast.querySelector('.ach-desc').textContent = ach.desc;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 3500);
+}
+
+function toggleAchPanel() {
+  const panel = document.getElementById('ach-panel');
+  panel.classList.toggle('visible');
+  if (panel.classList.contains('visible')) renderAchPanel();
+}
+
+function renderAchPanel() {
+  const list = document.querySelector('#ach-panel .ach-list');
+  const { total, learned } = countLearnedCourses();
+  const thresholds = [1, 5, 10, 25, 50, 100, 200, 500, total];
+
+  list.innerHTML = ACHIEVEMENT_DEFS.map(def => {
+    const unlocked = !!achievements[def.id];
+    const threshold = def.id === 'learn_all' ? total : parseInt(def.id.split('_')[1]) || 1;
+    const prog = Math.min(learned / threshold * 100, 100);
+    return `<div class="ach-item ${unlocked ? 'unlocked' : 'locked'}">
+      <div class="ach-item-icon">${def.icon}</div>
+      <div class="ach-item-info">
+        <div class="ach-item-name">${def.name}</div>
+        <div class="ach-item-desc">${def.desc}</div>
+        ${unlocked ? `<div class="ach-item-date">解锁于 ${achievements[def.id].unlockedAt.slice(0, 10)}</div>` : ''}
+        ${!unlocked ? `<div class="ach-progress"><div class="ach-progress-bar" style="width:${prog}%"></div></div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('btn-achievements').addEventListener('click', toggleAchPanel);
+
+// ==================== FORCE VIEW (uses course_graph.json, name-based) ====================
+function initForce(graphData) {
+  const container = document.getElementById('force-view');
+  const W = container.clientWidth, H = container.clientHeight;
+  if (!W || !H) return;
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g');
+  const zoom = d3.zoom().scaleExtent([0.1,6]).on('zoom',e=>g.attr('transform',e.transform));
+  svg.call(zoom);
+
+  const catColors = {
+    '通修':'#60a5fa','人文学科':'#f472b6','社会科学':'#fb923c','经济与管理':'#a78bfa',
+    '理学':'#4ade80','工学与信息':'#22d3ee','地球与环境':'#fbbf24','医学':'#f87171','其他':'#94a3b8'
+  };
+
+  function buildForceData() {
+    const fv = document.getElementById('filter-nature').value;
+    let filtered = graphData.nodes;
+    if (fv === 'core') filtered = filtered.filter(c=>['通修','平台','核心'].includes(c['课程性质']));
+    else if (fv !== 'all') filtered = filtered.filter(c=>c['课程性质']===fv);
+
+    const nameSet = new Set(filtered.map(c=>c['课程名']));
+    const nodes = filtered.map(c=>({
+      id: c['课程名'], name: c['课程名'], credits: parseFloat(c['学分'])||1,
+      nature: c['课程性质'], cat: c['学科大类'], courseData: c
+    }));
+    const links = [];
+    Object.entries(graphData.dependencies).forEach(([tName, sNames])=>{
+      if(!nameSet.has(tName)) return;
+      sNames.forEach(sName=>{ if(nameSet.has(sName)) links.push({source:sName, target:tName}); });
+    });
+    return {nodes, links};
+  }
+
+  function renderForce() {
+    g.selectAll('*').remove();
+    if (forceState.sim) { forceState.sim.stop(); forceState.sim = null; }
+    const {nodes, links} = buildForceData();
+    forceState.nodes = nodes;
+    if (!nodes.length) return;
+
+    const sim = d3.forceSimulation(nodes)
+      .force('link', d3.forceLink(links).id(d=>d.id).distance(60).strength(0.5))
+      .force('charge', d3.forceManyBody().strength(-30))
+      .force('center', d3.forceCenter(W/2, H/2))
+      .force('collision', d3.forceCollide().radius(d=>Math.sqrt(d.credits)*4+6));
+
+    const link = g.append('g').selectAll('line')
+      .data(links).enter().append('line').attr('class','force-dep');
+    link.append('title').text(d => {
+      const sn = typeof d.source==='object'?d.source.name:d.source;
+      const tn = typeof d.target==='object'?d.target.name:d.target;
+      return `${sn} → ${tn}`;
+    });
+
+    const node = g.append('g').selectAll('g')
+      .data(nodes).enter().append('g').attr('class','force-node')
+      .call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y;})
+        .on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y;})
+        .on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;}))
+      .on('click', (e,d)=>showGraphTooltip(e, d.courseData));
+
+    node.append('circle')
+      .attr('r', d=>Math.sqrt(d.credits)*3+3)
+      .attr('fill', d=>{
+        const s=getStatusByName(d.name);
+        if(s==='learned') return '#22c55e';
+        if(s==='learning') return '#f59e0b';
+        return catColors[d.cat]||'#64748b';
+      })
+      .attr('stroke', d=>{
+        const s=getStatusByName(d.name);
+        if(s==='learned') return '#4ade80';
+        if(s==='learning') return '#fbbf24';
+        return 'rgba(255,255,255,0.15)';
+      })
+      .attr('stroke-width', 1.5);
+
+    node.append('text').attr('dx',d=>Math.sqrt(d.credits)*3+5).attr('dy','.35em')
+      .text(d=>d.name.length>12?d.name.slice(0,10)+'…':d.name)
+      .append('title').text(d=>d.name);
+
+    sim.on('tick', ()=>{
+      link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+          .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+      node.attr('transform',d=>`translate(${d.x},${d.y})`);
+    });
+
+    forceState.sim = sim;
+    forceState.node = node;
+    forceState.svg = svg;
+    forceState.zoom = zoom;
+    forceState.W = W;
+    forceState.H = H;
+
+    svg.transition().duration(500).call(zoom.transform,
+      d3.zoomIdentity.translate(0,0).scale(0.6));
+  }
+
+  forceState.renderForce = renderForce;
+  renderForce();
+}
+
+// Tooltip for graph view (name-based nodes from course_graph.json)
+function showGraphTooltip(event, courseData) {
+  const tip = document.getElementById('tooltip');
+  const name = courseData['课程名'];
+  const statusKey = 'name:'+name;
+  const status = progress[statusKey] || 'unlearned';
+  const prereqs = courseData['前置课程'] || [];
+  const depOnMe = [];
+  if (GRAPH) {
+    Object.entries(GRAPH.dependencies).forEach(([cName, pNames]) => {
+      if (pNames.includes(name)) depOnMe.push(cName);
+    });
+  }
+  const majors = courseData['所属专业'] || [];
+  const ids = courseData['课程号列表'] || [];
+
+  tip.innerHTML = `
+    <h3>${name}</h3>
+    <div class="info-row"><span class="info-label">课程号</span><span class="info-value">${ids.join(', ')}</span></div>
+    <div class="info-row"><span class="info-label">学分</span><span class="info-value">${courseData['学分']}</span></div>
+    <div class="info-row"><span class="info-label">总学时</span><span class="info-value">${courseData['总学时']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">性质</span><span class="info-value">${courseData['课程性质']}</span></div>
+    <div class="info-row"><span class="info-label">类别</span><span class="info-value">${courseData['课程类别']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">课组</span><span class="info-value">${courseData['课组名']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">学期</span><span class="info-value">${courseData['修读学期']||'-'}</span></div>
+    <div class="info-row"><span class="info-label">学科大类</span><span class="info-value">${courseData['学科大类']||'-'}</span></div>
+    ${courseData['课程标签']?`<div class="info-row"><span class="info-label">标签</span><span class="info-value">${courseData['课程标签']}</span></div>`:''}
+    ${prereqs.length?`<div class="deps-section"><div class="deps-title">前置课程 (${prereqs.length})</div>${prereqs.map(n=>`<span class="dep-tag" onclick="jumpToCourse('${n.replace(/'/g,"\\'")}')">← ${n}</span>`).join('')}</div>`:''}
+    ${depOnMe.length?`<div class="deps-section"><div class="deps-title">后续课程 (${depOnMe.length})</div>${depOnMe.map(n=>`<span class="dep-tag" onclick="jumpToCourse('${n.replace(/'/g,"\\'")}')">→ ${n}</span>`).join('')}</div>`:''}
+    ${majors.length?`<div class="majors-section"><div class="deps-title">出现在 ${majors.length} 个专业</div>${majors.map(m=>`<span class="major-tag" onclick="navigateToMajor('${m.replace(/'/g,"\\'")}')">${m}</span>`).join('')}</div>`:''}
+    <div class="status-btns">
+      <button class="status-btn btn-unlearned ${status==='unlearned'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','unlearned',event)">未学</button>
+      <button class="status-btn btn-learning ${status==='learning'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','learning',event)">学习中</button>
+      <button class="status-btn btn-learned ${status==='learned'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','learned',event)">已学</button>
+    </div>`;
+
+  tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  let left = event.clientX+12, top = event.clientY-10;
+  if (left+r.width > innerWidth) left = event.clientX-r.width-12;
+  if (top+r.height > innerHeight) top = innerHeight-r.height-8;
+  if (top < 56) top = 56;
+  tip.style.left = left+'px'; tip.style.top = top+'px';
+}
+
+function markGraphCourse(name, status, event) {
+  if (event) event.stopPropagation();
+  const key = 'name:'+name;
+  if (status === 'unlearned') delete progress[key];
+  else progress[key] = status;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  const btns = document.querySelectorAll('#tooltip .status-btn');
+  btns.forEach(b=>b.classList.remove('btn-active'));
+  if (status==='unlearned') btns[0].classList.add('btn-active');
+  else if (status==='learning') btns[1].classList.add('btn-active');
+  else btns[2].classList.add('btn-active');
+  updateForceColors();
+  if (status === 'learned') {
+    openBlog(name);
+    checkAchievements();
+  }
+}
+
+// Filter change — re-render force view
+document.getElementById('filter-nature').addEventListener('change', () => {
+  if (currentView === 'force' && forceState.renderForce) forceState.renderForce();
+});
+
+// Search in force view
+document.getElementById('search-box').addEventListener('input', ()=>{
+  if(currentView!=='force' || !forceState.node) return;
+  const q = document.getElementById('search-box').value.trim().toLowerCase();
+  forceState.node.select('circle')
+    .attr('stroke', d=>{
+      if(q && d.name.toLowerCase().includes(q)) return '#f43f5e';
+      const s=getStatusByName(d.name);
+      if(s==='learned') return '#4ade80';
+      if(s==='learning') return '#fbbf24';
+      return 'rgba(255,255,255,0.15)';
+    })
+    .attr('stroke-width', d=> q&&d.name.toLowerCase().includes(q)?3:1.5);
+  if(q && forceState.nodes) {
+    const match = forceState.nodes.find(n=>n.name.toLowerCase().includes(q));
+    if(match && match.x!=null && forceState.svg) {
+      const W = forceState.W, H = forceState.H;
+      forceState.svg.transition().duration(500).call(forceState.zoom.transform,
+        d3.zoomIdentity.translate(W/2-match.x*1.5, H/2-match.y*1.5).scale(1.5));
+    }
+  }
+});
+
+function updateForceColors() {
+  if(!forceState.node) return;
+  const catColors = {
+    '通修':'#60a5fa','人文学科':'#f472b6','社会科学':'#fb923c','经济与管理':'#a78bfa',
+    '理学':'#4ade80','工学与信息':'#22d3ee','地球与环境':'#fbbf24','医学':'#f87171','其他':'#94a3b8'
+  };
+  forceState.node.select('circle')
+    .attr('fill', d=>{
+      const s=getStatusByName(d.name);
+      if(s==='learned') return '#22c55e';
+      if(s==='learning') return '#f59e0b';
+      return catColors[d.cat]||'#64748b';
+    })
+    .attr('stroke', d=>{
+      const s=getStatusByName(d.name);
+      if(s==='learned') return '#4ade80';
+      if(s==='learning') return '#fbbf24';
+      return 'rgba(255,255,255,0.15)';
+    });
+}
+</script>
+</body>
+</html>
