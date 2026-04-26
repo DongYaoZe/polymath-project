@@ -89,6 +89,8 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
 .node-course circle { fill: var(--border); stroke: var(--text3); }
 .node-course.learned circle { fill: #22c55e; stroke: var(--green); }
 .node-course.learning circle { fill: #f59e0b; stroke: var(--yellow); }
+.node-course.skipped circle { fill: var(--red); stroke: var(--red); opacity: 0.5; }
+.node-course.skipped text { opacity: 0.5; text-decoration: line-through; }
 
 .node.search-hit circle { stroke: var(--red); stroke-width: 3px; filter: drop-shadow(0 0 6px rgba(244,63,94,0.7)); }
 .node.search-hit text { fill: #fda4af; font-weight: bold; }
@@ -138,6 +140,7 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
 .btn-unlearned { background: var(--border); color: var(--text2); }
 .btn-learning { background: var(--yellow-bg); color: var(--yellow); }
 .btn-learned { background: var(--green-bg); color: var(--green); }
+.btn-skipped { background: rgba(244,63,94,0.15); color: var(--red); }
 .btn-active { outline: 2px solid #fff; outline-offset: 1px; }
 
 /* Search dropdown */
@@ -318,6 +321,7 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
     <div class="legend-item"><div class="legend-dot" style="background:var(--border);border:1.5px solid var(--text3)"></div>未学</div>
     <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>学习中</div>
     <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>已学</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--red);opacity:0.5"></div>不学</div>
   </div>
 </div>
 
@@ -329,6 +333,8 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
     <div class="cl-tabs">
       <div class="cl-tab active" data-tab="learned">已学</div>
       <div class="cl-tab" data-tab="learning">学习中</div>
+      <div class="cl-tab" data-tab="skipped">不学</div>
+      <div class="cl-tab" data-tab="blog">笔记</div>
     </div>
     <div class="cl-body"></div>
   </div>
@@ -342,7 +348,7 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
   <div id="blog-panel">
     <div class="blog-header"><h3 id="blog-title">学习笔记</h3><button class="cl-close" onclick="closeBlog()">&times;</button></div>
     <div class="blog-body">
-      <div class="blog-field"><label>完成日期</label><input type="date" id="blog-date"></div>
+      <div class="blog-field"><label>完成日期</label><input type="text" id="blog-date" placeholder="例如：2026年3月、2026-03-15、大二上学期"></div>
       <div class="blog-field"><label>学习时长</label><input type="text" id="blog-duration" placeholder="例如：2周、30小时"></div>
       <div class="blog-field"><label>学习资源（视频/教材等）</label><textarea id="blog-resources" placeholder="记录使用的学习资源..."></textarea></div>
       <div class="blog-field"><label>学习经验</label><textarea id="blog-experience" placeholder="学这门课的经验和建议..."></textarea></div>
@@ -407,8 +413,10 @@ function updateStats() {
   const total = courses.length;
   const learned = courses.filter(c => getStatus(c['课程号']) === 'learned').length;
   const learning = courses.filter(c => getStatus(c['课程号']) === 'learning').length;
-  document.getElementById('stats-text').textContent = `已学${learned} 学习中${learning} 共${total}`;
-  document.getElementById('progress-bar').style.width = total ? (learned/total*100)+'%' : '0%';
+  const skipped = courses.filter(c => getStatus(c['课程号']) === 'skipped').length;
+  document.getElementById('stats-text').textContent = `已学${learned} 学习中${learning} 不学${skipped} 共${total}`;
+  const effective = total - skipped;
+  document.getElementById('progress-bar').style.width = effective ? (learned/effective*100)+'%' : '0%';
 }
 
 // === LOAD ===
@@ -473,7 +481,7 @@ document.getElementById('import-file').addEventListener('change', e => {
       let merged = 0;
       const progData = imported.progress || imported;
       Object.entries(progData).forEach(([k,v]) => {
-        if (typeof v === 'string' && ['learned','learning'].includes(v)) {
+        if (typeof v === 'string' && ['learned','learning','skipped'].includes(v)) {
           progress[k] = v; merged++;
         }
       });
@@ -526,8 +534,9 @@ function showTooltip(event, course) {
       <button class="status-btn btn-unlearned ${status==='unlearned'?'btn-active':''}" onclick="markCourse('${course['课程号']}','unlearned',event)">未学</button>
       <button class="status-btn btn-learning ${status==='learning'?'btn-active':''}" onclick="markCourse('${course['课程号']}','learning',event)">学习中</button>
       <button class="status-btn btn-learned ${status==='learned'?'btn-active':''}" onclick="markCourse('${course['课程号']}','learned',event)">已学</button>
+      <button class="status-btn btn-skipped ${status==='skipped'?'btn-active':''}" onclick="markCourse('${course['课程号']}','skipped',event)">不学</button>
     </div>
-    ${blogs[course['课程名']]?`<div style="margin-top:6px"><button class="status-btn btn-learning" style="width:100%" onclick="openBlog('${course['课程名'].replace(/'/g,"\\'")}')">查看/编辑笔记</button></div>`:''}`;
+    <div style="margin-top:6px"><button class="status-btn btn-learning" style="width:100%" onclick="openBlog('${course['课程名'].replace(/'/g,"\\'")}')">${blogs[course['课程名']]?'查看/编辑笔记':'写笔记'}</button></div>`;
 
   tip.style.display = 'block';
   const r = tip.getBoundingClientRect();
@@ -541,11 +550,12 @@ function showTooltip(event, course) {
 function markCourse(id, status, event) {
   if (event) event.stopPropagation();
   setStatus(id, status);
-  const btns = document.querySelectorAll('#tooltip .status-btn');
+  const btns = document.querySelectorAll('#tooltip .status-btns .status-btn');
   btns.forEach(b=>b.classList.remove('btn-active'));
   if (status==='unlearned') btns[0].classList.add('btn-active');
   else if (status==='learning') btns[1].classList.add('btn-active');
-  else btns[2].classList.add('btn-active');
+  else if (status==='learned') btns[2].classList.add('btn-active');
+  else if (status==='skipped') btns[3].classList.add('btn-active');
   if (treeState.update) treeState.update(treeState.root);
   updateForceColors();
   if (document.getElementById('course-list-panel').classList.contains('visible')) renderCourseList();
@@ -785,7 +795,7 @@ function initTree(data) {
     merged.each(function(d) {
       if(d.data._type==='course') {
         const s = getStatus(d.data['课程号']);
-        d3.select(this).classed('learned',s==='learned').classed('learning',s==='learning');
+        d3.select(this).classed('learned',s==='learned').classed('learning',s==='learning').classed('skipped',s==='skipped');
       }
       d3.select(this).classed('kbd-selected', d === selectedNode);
     });
@@ -863,7 +873,7 @@ function initTree(data) {
     searchResults = [];
     if (!q) return;
     const allNodes = [];
-    root.each(d => { if (d.data._type === 'course') allNodes.push(d); });
+    deepEach(root, d => { if (d.data._type === 'course') allNodes.push(d); });
     const seen = new Set();
     allNodes.forEach(d => {
       const name = d.data['课程名'] || '';
@@ -872,15 +882,6 @@ function initTree(data) {
         searchResults.push(d);
       }
     });
-    if (DATA && DATA.courses) {
-      DATA.courses.forEach(c => {
-        const name = c['课程名'] || '';
-        if (name.toLowerCase().includes(q) && !seen.has(name)) {
-          seen.add(name);
-          searchResults.push({ data: c, _searchOnly: true });
-        }
-      });
-    }
     searchResults = searchResults.slice(0, 50);
   }
 
@@ -888,7 +889,7 @@ function initTree(data) {
     if (!searchResults.length) { dropdown.style.display = 'none'; return; }
     dropdown.style.display = 'block';
     dropdown.innerHTML = searchResults.map((r, i) => {
-      const d = r._searchOnly ? r.data : r.data;
+      const d = r.data;
       const name = d['课程名'] || d.name || '';
       const nature = d['课程性质'] || '';
       const credits = d['学分'] || '';
@@ -909,30 +910,15 @@ function initTree(data) {
     if (!r) return;
     dropdown.style.display = 'none';
     searchBox.blur();
-    const courseData = r._searchOnly ? r.data : r.data;
-    if (!r._searchOnly) {
-      navigateToNode(r);
-      const nd = nodeG.selectAll('g.node').filter(dd => dd === r).node();
+    navigateToNode(r, nd => {
       if (nd) {
         const box = nd.getBoundingClientRect();
-        showTooltip({ clientX: box.right + 8, clientY: box.top }, courseData);
+        showTooltip({ clientX: box.right + 8, clientY: box.top }, r.data);
       }
-    } else {
-      const found = findCourseInTree(root, courseData['课程名']);
-      if (found) {
-        navigateToNode(found);
-        const nd = nodeG.selectAll('g.node').filter(dd => dd === found).node();
-        if (nd) {
-          const box = nd.getBoundingClientRect();
-          showTooltip({ clientX: box.right + 8, clientY: box.top }, found.data);
-        }
-      } else {
-        showTooltip({ clientX: innerWidth / 2, clientY: innerHeight / 2 }, courseData);
-      }
-    }
+    });
   }
 
-  function navigateToNode(d) {
+  function navigateToNode(d, callback) {
     d.ancestors().reverse().forEach(a => {
       if (a._children) { a.children = a._children; a._children = null; }
     });
@@ -943,6 +929,10 @@ function initTree(data) {
         if ((nd.data['课程名']||nd.data.name||'') === (d.data['课程名']||d.data.name||''))
           d3.select(this).classed('search-hit', true);
       });
+      if (callback) {
+        const svgNode = nodeG.selectAll('g.node').filter(dd => dd === d).node();
+        callback(svgNode);
+      }
     }, dur + 30);
   }
 
@@ -979,20 +969,26 @@ function initTree(data) {
   }, true);
 }
 
+function deepEach(node, fn) {
+  fn(node);
+  (node.children || []).forEach(c => deepEach(c, fn));
+  (node._children || []).forEach(c => deepEach(c, fn));
+}
+
 function findCourseInTree(root, name) {
   let found = null;
-  root.each(d => { if (!found && d.data._type === 'course' && d.data['课程名'] === name) found = d; });
+  deepEach(root, d => { if (!found && d.data._type === 'course' && d.data['课程名'] === name) found = d; });
   return found;
 }
 
 function navigateToMajor(majorName) {
   if (!treeState.root) return;
   let target = null;
-  treeState.root.each(d => {
+  deepEach(treeState.root, d => {
     if (!target && d.data._type === 'major' && (d.data.name || '').includes(majorName)) target = d;
   });
   if (!target) {
-    treeState.root.each(d => {
+    deepEach(treeState.root, d => {
       if (!target && (d.data.name || '') === majorName) target = d;
     });
   }
@@ -1042,9 +1038,26 @@ function renderCourseList() {
   const activeTab = document.querySelector('#course-list-panel .cl-tab.active').dataset.tab;
   if (!DATA) { body.innerHTML = '<div class="cl-empty">数据加载中...</div>'; return; }
 
+  if (activeTab === 'blog') {
+    const blogNames = Object.keys(blogs);
+    if (!blogNames.length) {
+      body.innerHTML = '<div class="cl-empty">暂无笔记</div>';
+      return;
+    }
+    body.innerHTML = blogNames.map((name, i) => {
+      const blog = blogs[name];
+      return `<div class="cl-course" data-name="${name.replace(/"/g,'&quot;')}" data-blog="1">
+        <div class="cl-course-name">${i + 1}. ${name}</div>
+        <div class="cl-course-info">${blog.date || '未记录日期'} | ${blog.duration || '未记录时长'}</div>
+      </div>`;
+    }).join('');
+    return;
+  }
+
+  const tabLabels = { learned: '已学', learning: '学习中', skipped: '不学' };
   const courses = DATA.courses.filter(c => getStatus(c['课程号']) === activeTab);
   if (!courses.length) {
-    body.innerHTML = `<div class="cl-empty">暂无${activeTab === 'learned' ? '已学' : '学习中'}课程</div>`;
+    body.innerHTML = `<div class="cl-empty">暂无${tabLabels[activeTab] || activeTab}课程</div>`;
     return;
   }
 
@@ -1069,6 +1082,10 @@ document.querySelector('#course-list-panel .cl-tabs').addEventListener('click', 
 document.querySelector('#course-list-panel .cl-body').addEventListener('click', e => {
   const item = e.target.closest('.cl-course');
   if (!item) return;
+  if (item.dataset.blog) {
+    openBlog(item.dataset.name);
+    return;
+  }
   const id = item.dataset.id;
   const course = courseIdMap[id];
   if (course) {
@@ -1096,7 +1113,7 @@ function openBlog(courseName) {
   currentBlogCourse = courseName;
   const blog = blogs[courseName] || {};
   document.getElementById('blog-title').textContent = `学习笔记 - ${courseName}`;
-  document.getElementById('blog-date').value = blog.date || new Date().toISOString().slice(0, 10);
+  document.getElementById('blog-date').value = blog.date || '';
   document.getElementById('blog-duration').value = blog.duration || '';
   document.getElementById('blog-resources').value = blog.resources || '';
   document.getElementById('blog-experience').value = blog.experience || '';
@@ -1289,12 +1306,14 @@ function initForce(graphData) {
         const s=getStatusByName(d.name);
         if(s==='learned') return '#22c55e';
         if(s==='learning') return '#f59e0b';
+        if(s==='skipped') return '#f43f5e';
         return catColors[d.cat]||'#64748b';
       })
       .attr('stroke', d=>{
         const s=getStatusByName(d.name);
         if(s==='learned') return '#4ade80';
         if(s==='learning') return '#fbbf24';
+        if(s==='skipped') return '#f43f5e';
         return 'rgba(255,255,255,0.15)';
       })
       .attr('stroke-width', 1.5);
@@ -1358,7 +1377,9 @@ function showGraphTooltip(event, courseData) {
       <button class="status-btn btn-unlearned ${status==='unlearned'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','unlearned',event)">未学</button>
       <button class="status-btn btn-learning ${status==='learning'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','learning',event)">学习中</button>
       <button class="status-btn btn-learned ${status==='learned'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','learned',event)">已学</button>
-    </div>`;
+      <button class="status-btn btn-skipped ${status==='skipped'?'btn-active':''}" onclick="markGraphCourse('${name.replace(/'/g,"\\'")}','skipped',event)">不学</button>
+    </div>
+    <div style="margin-top:6px"><button class="status-btn btn-learning" style="width:100%" onclick="openBlog('${name.replace(/'/g,"\\'")}')">${blogs[name]?'查看/编辑笔记':'写笔记'}</button></div>`;
 
   tip.style.display = 'block';
   const r = tip.getBoundingClientRect();
@@ -1375,11 +1396,12 @@ function markGraphCourse(name, status, event) {
   if (status === 'unlearned') delete progress[key];
   else progress[key] = status;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  const btns = document.querySelectorAll('#tooltip .status-btn');
+  const btns = document.querySelectorAll('#tooltip .status-btns .status-btn');
   btns.forEach(b=>b.classList.remove('btn-active'));
   if (status==='unlearned') btns[0].classList.add('btn-active');
   else if (status==='learning') btns[1].classList.add('btn-active');
-  else btns[2].classList.add('btn-active');
+  else if (status==='learned') btns[2].classList.add('btn-active');
+  else if (status==='skipped') btns[3].classList.add('btn-active');
   updateForceColors();
   if (status === 'learned') {
     openBlog(name);
@@ -1426,12 +1448,14 @@ function updateForceColors() {
       const s=getStatusByName(d.name);
       if(s==='learned') return '#22c55e';
       if(s==='learning') return '#f59e0b';
+      if(s==='skipped') return '#f43f5e';
       return catColors[d.cat]||'#64748b';
     })
     .attr('stroke', d=>{
       const s=getStatusByName(d.name);
       if(s==='learned') return '#4ade80';
       if(s==='learning') return '#fbbf24';
+      if(s==='skipped') return '#f43f5e';
       return 'rgba(255,255,255,0.15)';
     });
 }
