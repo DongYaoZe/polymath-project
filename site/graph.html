@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Polymath 公开学习图谱：最小化派生课程关系与笔记交叉链接。">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>学习图谱 · Polymath</title><link rel="stylesheet" href="assets/style.css"><script src="assets/graph.js" defer></script>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="index.html">Polymath</a><nav aria-label="主导航"><a class="active" href="graph.html">学习图谱</a><a href="library.html">Blog / Notes</a><a href="about.html">关于与隐私</a></nav></header>
+<main class="graph-main">
+  <section class="page-head compact"><div class="eyebrow">DERIVED PUBLIC GRAPH</div><h1>学习图谱</h1><p>这里的节点只保留公开展示所需的课程名、粗粒度领域和派生关系。课程号、学分、学时、专业归属、培养方案层级与来源标识不会进入公开数据。</p></section>
+  <section class="graph-toolbar" aria-label="图谱筛选">
+    <label>搜索课程<input id="course-search" type="search" autocomplete="off" placeholder="输入课程名…"></label>
+    <label>学习领域<select id="area-filter"><option value="">全部领域</option></select></label>
+    <div id="graph-stats" class="muted"></div>
+  </section>
+  <section class="graph-layout">
+    <div class="course-browser"><div id="course-results" class="course-results" aria-live="polite"></div></div>
+    <div class="network-card"><svg id="network" viewBox="0 0 900 560" role="img" aria-label="所选课程的局部学习关系图"></svg><p class="network-help">选择课程后显示一跳邻域。连线由前置课程指向后续课程。</p></div>
+    <aside id="course-detail" class="detail-card"><div class="empty-state"><h2>选择一门课程</h2><p>从左侧搜索结果中选择课程，查看其前置、后续关系和关联笔记。</p></div></aside>
+  </section>
+</main>
+<footer>公开学习图谱是可抓取的派生视图，不是原始培养方案镜像。</footer>
+</body></html>

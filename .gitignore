@@ -4,3 +4,22 @@ __pycache__/
 Thumbs.db
 *.bak
 *.tmp
+
+# Generated site output
+dist/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Private source/data boundary: never commit these.
+data/private/
+private/
+progress/
+*培养方案*.json
+course_tree.json
+course_graph.json
+*.local.json

@@ -1,106 +1,67 @@
-# Polymath Project - 通识计划
+# Polymath Project
 
-一个可交互的课程知识图谱，帮助南京大学本科生规划跨专业通识学习路径。
+Polymath 是一个可部署的个人学习/知识主页：公开学习图谱负责导航，`content/notes` 和 `content/blog` 保存长期 Markdown 内容，浏览器本地状态只负责个人学习进度。
 
-## 目标
+## 当前架构
 
-四年内学完全校所有通修/平台/核心课程，成为通识者。本项目通过可视化的树状图和依赖图，展示全校 160+ 专业的课程体系，辅助学习路径规划。
+- **学习图谱**：`data/public/learning_graph.json` 只包含课程显示名、粗粒度学习领域和派生关系。
+- **Notes**：`content/notes/*.md`，适合课程笔记、概念地图和复习入口。
+- **Blog**：`content/blog/*.md`，适合阶段复盘、方法总结和跨学科写作。
+- **静态构建**：`python scripts/build_site.py`，仅使用 Python 标准库，输出到 `dist/`。
+- **部署**：`.github/workflows/pages.yml` 通过 GitHub Pages Actions 部署，不需要仓库密钥。
+- **个人进度**：学习状态保存在浏览器 `localStorage`，不会写入公开仓库。
 
-## 功能
+## 本地预览
 
-### 树状图视图
-
-- **书院 → 学院 → 专业 → 年级 → 课程** 五层树形结构
-- 点击节点展开/收起子树
-- 每个节点显示学习进度比例（已学/总数）
-- 黄色虚线显示课程前置依赖关系（可开关）
-
-### 搜索与导航
-
-- 搜索框输入课程名，下拉列表实时匹配
-- 点击搜索结果自动展开树状图并定位
-- WASD / 方向键平移画面或导航节点
-- 键盘 Enter 展开节点/查看课程，Esc 退出
-
-### 课程详情卡片
-
-- 显示课程号、学分、学时、性质、课组、学期等信息
-- 前置/后续课程标签可点击跳转
-- 所属专业标签可点击跳转到对应专业树
-- 标记学习状态：未学 / 学习中 / 已学
-
-### 学习笔记 (Blog)
-
-- 标记"已学"时自动弹出笔记编辑器
-- 记录完成日期、学习时长、学习资源、经验和总结
-- 笔记随进度一起导入/导出
-
-### 进度列表
-
-- 查看所有已学/学习中课程的列表视图
-- 点击课程可查看详情卡片并定位到树中
-
-### 成就系统
-
-- 完成课程解锁成就（1/5/10/25/50/100/200/500门）
-- 成就面板查看已解锁和未解锁成就及进度
-
-### 依赖图视图
-
-- D3.js 力导向图展示课程依赖网络
-- 按课程性质筛选
-
-### 其他
-
-- 深色/浅色主题切换
-- 导出/导入学习进度（含笔记和成就）
-- 支持 fork 后记录自己的进度
-
-## 使用方法
-
-### 直接使用
-
-1. 克隆本仓库
-2. 用浏览器打开 `knowledge_graph.html`
-3. 开始浏览和标记课程
-
-### 数据更新
-
-如需从培养方案 JSON 重新生成数据：
-
-```bash
-python build_tree.py
-python build_merged_graph.py
+```powershell
+python scripts/build_site.py
+python -m http.server 8000 -d dist
 ```
 
-### 记录自己的进度
+打开 `http://localhost:8000/`。
 
-1. Fork 本仓库
-2. 在页面中标记学习状态
-3. 点击"导出"保存进度文件
-4. 将导出的 JSON 文件提交到你的 fork
+## 新建内容
 
-## 文件结构
-
-```
-├── knowledge_graph.html          # 主页面（单文件，内嵌 CSS + JS）
-├── build_tree.py                 # 数据预处理脚本（生成树形数据）
-├── build_merged_graph.py         # 依赖图数据生成脚本
-├── course_tree.json              # 树形结构数据
-├── course_graph.json             # 力导向图数据
-├── 南京大学2023-2025本科人才培养方案.json  # 原始培养方案数据
-└── README.md
+```powershell
+python scripts/new_content.py notes "线性代数：矩阵与线性映射"
+python scripts/new_content.py blog "本周学习复盘"
 ```
 
-## 数据来源
+生成的文件默认 `draft = true`。补全摘要、标签、正文与可选的 `courses` 关联后，将 `draft` 改为 `false`，重新构建即可发布。完整字段说明见 `docs/AUTHORING.md`。
 
-课程数据来自南京大学各专业本科培养方案，涵盖 456 个培养方案、约 4000 门课程（去重后约 3500 门）。课程依赖关系通过序列检测和手工标注生成。
+## 数据安全边界
 
-## 技术栈
+公开仓库**不再保存**原始培养方案、批量课程号/学分/学时/专业归属数据、个人进度导出或来源标识。公开图谱是经过裁剪的派生视图，并不声称能阻止抓取；任何浏览器可见内容都可能被复制。
 
-- D3.js v7（CDN 引入）
-- 纯前端，无需构建工具
-- localStorage 持久化学习进度
+若需要从私有旧图重新生成公开图谱，源文件必须位于仓库外：
+
+```powershell
+python scripts/build_public_graph.py --source D:\private\course_graph.json
+```
+
+脚本会拒绝使用仓库内部路径作为私有源。进一步的威胁模型、字段白名单与历史残留说明见 `docs/SECURITY.md`。
+
+## 验证
+
+```powershell
+python -m unittest discover -s tests -v
+python scripts/check_repo_safety.py
+python scripts/build_site.py
+```
+
+## 目录
+
+```text
+content/                 Markdown 内容源
+  blog/
+  notes/
+data/public/             允许公开的最小派生图
+site/                    静态页面与浏览器端代码
+scripts/                 构建、迁移、写作与安全检查
+tests/                   数据契约与构建测试
+docs/                    部署、写作与安全设计
+.github/workflows/        GitHub Pages 发布工作流
+```
 
 ## License
 

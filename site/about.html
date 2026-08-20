@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Polymath 的公开数据边界、隐私设计与部署说明。">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>关于与隐私 · Polymath</title><link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header"><a class="brand" href="index.html">Polymath</a><nav aria-label="主导航"><a href="graph.html">学习图谱</a><a href="library.html">Blog / Notes</a><a class="active" href="about.html">关于与隐私</a></nav></header>
+<main>
+  <section class="page-head"><div class="eyebrow">DESIGN BOUNDARY</div><h1>公开站点和私有来源明确分层。</h1><p>只要浏览器能看到数据，就不能用密码学阻止浏览器用户复制它。因此 Polymath 的公开图谱从一开始就只包含愿意公开、且经过裁剪的派生信息。</p></section>
+  <section class="feature-grid two"><article><h2>公开层</h2><ul><li>课程显示名</li><li>粗粒度学习领域</li><li>派生前置关系</li><li>主动发布的 Markdown 文章与笔记</li></ul></article><article><h2>不进入公开仓库</h2><ul><li>原始培养方案 JSON / 表格</li><li>课程号、计划 ID 与来源字段</li><li>学分、学时、学期与专业归属批量元数据</li><li>个人学习进度与私有草稿</li></ul></article></section>
+  <section class="callout"><div><div class="eyebrow">RESIDUAL RISK</div><h2>派生图仍然能被抓取。</h2><p>最小化降低了被二次利用时的信息密度，但不会让公开页面变成不可复制的数据保险箱。若未来必须浏览原始培养方案，应把原始源留在服务端或受控存储中，通过鉴权后的 API 返回最小必要片段，并配合速率限制、审计与撤销机制。</p></div><a href="library.html">查看内容层 →</a></section>
+  <section class="prose narrow"><h2>更完整的实现说明</h2><p>仓库中的 <code>docs/SECURITY.md</code> 记录威胁模型和历史数据残留风险，<code>docs/DEPLOYMENT.md</code> 记录 GitHub Pages 生产发布流程，<code>docs/AUTHORING.md</code> 记录笔记与 Blog 的写作格式。</p></section>
+</main>
+<footer>技术上诚实的边界，比把解密密钥发送给所有浏览器更重要。</footer>
+</body></html>
